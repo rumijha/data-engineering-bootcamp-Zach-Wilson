@@ -1,0 +1,42 @@
+-----------------------------------------------------------------------------------------------------------------------
+Spark Fundamentals — Game Analytics with Optimized Joins & Aggregations
+-----------------------------------------------------------------------------------------------------------------------
+
+Built two PySpark jobs to explore and analyze a Halo multiplayer dataset comprising match details, match metadata, medals, and maps. The project demonstrated core Spark performance optimization techniques including broadcast joins, bucket partitioning, and partition-level sorting.
+
+What Was Built
+1. Dataset Exploration Job
+
+Wrote a foundational Spark job to load all four CSV datasets (matches, match_details, medals, medals_matches_players) from an Iceberg data environment and display structured previews of each — including player kill/death/assist stats, match metadata, medal award records per player, and the full medals reference table. Applied fillna() on the medals dataset to handle null reference fields before display.
+
+2. Join Strategy — Broadcast + Bucket
+
+Disabled Spark's automatic broadcast join threshold (spark.sql.autoBroadcastJoinThreshold = -1) to take full manual control of join strategies. Explicitly wrapped the small medals and maps DataFrames with broadcast() to avoid expensive shuffle joins for those lookups. For the three large fact tables (match_details, matches, medals_matches_players), used repartition(16, "match_id") to simulate bucket joins — co-locating all records for the same match across partitions and enabling shuffle-free joins on match_id.
+
+3. Aggregation Analytics
+
+Ran four analytical aggregations on the joined dataset:
+
+Most kills per game: Grouped by player_gamertag, computed SUM(player_total_kills) / COUNT(match_id), ordered descending
+
+Most played playlist: Grouped matches by playlist_id, counted match_id occurrences
+
+Most played map: Grouped matches by mapid, counted matches per map
+
+Most Killing Spree medals by map: Filtered medals for name = "Killing Spree", joined with medals_matches_players and matches using the bucketed DataFrames, then grouped by mapid and joined the broadcast maps DataFrame to resolve map names
+
+4. sortWithinPartitions Size Comparison
+
+Wrote two variants of the aggregated output to Parquet — one sorted within partitions by playlist_id and one by mapid — then compared the resulting file sizes using os.path.getsize(). This experiment leveraged the fact that both playlists and maps are low-cardinality fields, meaning sorting by them groups similar values together within each partition and improves Parquet's column compression, resulting in smaller output files.
+
+-----------------------------------------------------------------------------------------------------------------------
+Resume Bullet Points
+-----------------------------------------------------------------------------------------------------------------------
+
+Engineered optimized PySpark join pipelines for a multi-table Halo game analytics dataset, manually controlling join strategies by disabling auto-broadcast and explicitly broadcasting small dimension tables (medals, maps) to avoid shuffle
+
+Implemented bucket-style joins on match_id using 16-partition repartition() to co-locate match_details, matches, and medals_matches_players records, reducing cross-partition data movement on large fact table joins
+
+Conducted analytical aggregations in PySpark to surface player kill-rate rankings, most-played playlists and maps, and Killing Spree medal distributions across maps using groupBy, agg, and broadcast dimension lookups
+
+Benchmarked sortWithinPartitions compression efficiency on low-cardinality columns (playlist, map), writing results to Parquet and comparing output file sizes to validate sort-based compression gains

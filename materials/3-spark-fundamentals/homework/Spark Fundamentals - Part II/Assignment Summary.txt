@@ -1,0 +1,34 @@
+---------------------------------------------------------------------------------------------------------------------
+PySpark Testing — SQL-to-Spark Migration with Unit Tests for Actor Data Pipelines
+---------------------------------------------------------------------------------------------------------------------
+
+Ported two Week 1 dimensional modeling queries from PostgreSQL to PySpark, restructured them as testable job functions, and wrote unit tests using fabricated input data and explicit expected output DataFrames validated with the chispa library.
+
+What Was Built
+1. actor_job.py — Cumulative Actor Films SparkSQL Job
+
+Translated the Week 1 cumulative table generation query from PostgreSQL into SparkSQL, adapting PostgreSQL-specific syntax (ARRAY_AGG(ROW(...))) to SparkSQL equivalents (ARRAY_AGG(STRUCT(filmid, film, votes, rating))) and replacing the || array concatenation operator with Spark's concat(). The transformation logic is isolated in a do_actor_film_transformation(spark, actors_df, films_df) function that registers both DataFrames as temp views before executing the SQL query, making it independently testable without a live database.
+
+2. actor_history_job.py — SCD Type 2 History PySpark DataFrame API Job
+
+Converted the Week 1 actor history backfill query to PySpark's native DataFrame API (rather than SparkSQL), using Window.partitionBy("actor").orderBy("current_year") with lag() to detect quality class and activity status changes. A cumulative sum() over an unbounded preceding window generates the actor_status_flag grouping key, and groupBy with spark_min/spark_max collapses consecutive unchanged periods into SCD rows with start_date and end_date. The transformation is similarly isolated in a do_actor_history_transformation(spark, actors_df) function.
+
+3. test_actor.py — Unit Tests for Cumulative Actor Job
+
+Defined explicit StructType schemas for both the actors input (including a nested ArrayType of film_stats structs) and the actor_films input. Constructed minimal fake input — one existing actor from 1972 with an empty films array and two new films in 1973 — and asserted that the transformation correctly aggregates the films array, updates quality_class to "good", and sets is_active = True for the current year. Equality is verified using chispa's assert_df_equality with ignore_nullable=True.
+
+4. test_actor_history.py — Unit Tests for SCD History Job
+
+Crafted a 5-row fake actors dataset spanning two actors across 1971–1973, with a deliberate quality_class change for both actors mid-period. Validated that the SCD transformation correctly produces four output rows with accurate start_date / end_date bounds — confirming the change-detection window logic groups consecutive stable periods correctly and resets on any quality_class or is_active change.
+
+---------------------------------------------------------------------------------------------------------------------
+Resume Bullet Points
+---------------------------------------------------------------------------------------------------------------------
+
+Migrated PostgreSQL dimensional modeling queries to PySpark, adapting PostgreSQL-specific syntax (ARRAY_AGG(ROW(...)), || concat) to SparkSQL and the native DataFrame API, maintaining identical transformation logic across both engines
+
+Built testable PySpark job modules using a function-based architecture (do_*_transformation) that decouples Spark logic from I/O, enabling isolated unit testing without live database connections
+
+Wrote data pipeline unit tests with chispa using hand-crafted fake input DataFrames with explicit StructType schemas — including nested ArrayType structs — and verified transformation correctness against expected output DataFrames using schema-aware equality assertions
+
+Tested SCD Type 2 change-detection logic by constructing targeted test cases with deliberate mid-period quality class transitions, confirming start_date/end_date window boundaries were correctly computed by the LAG + cumulative sum partitioning logic

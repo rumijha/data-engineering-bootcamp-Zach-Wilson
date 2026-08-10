@@ -1,0 +1,48 @@
+----------------------------------------------------------------------------------------------
+Tableau Data Visualization — Halo Multiplayer Analytics Dashboards
+----------------------------------------------------------------------------------------------
+
+Built and published two interactive Tableau dashboards to Tableau Public using the Halo multiplayer dataset (match_details, matches, medals, medals_matches_players), implementing an executive summary view and a self-service exploratory view with player-level drill-down filters.
+
+Data Model
+The workbook connects four CSV data sources and joins them into a single federated data source:
+
+match_details — per-player per-match stats (kills, deaths, assists, spartan rank, CSR, team ID)
+
+matches — match-level metadata (map ID, playlist ID, completion date, game mode)
+
+medals_matches_players — medal awards per player per match
+
+medals — medal reference table with name, classification, and difficulty
+
+Executive Dashboard
+The Executive Dashboard surfaces high-level competitive performance KPIs across teams and time:
+
+Top 3 Winning Teams — a ranked bar chart using a Top N filter (count = 3) sorted descending by SUM(Did Win)
+
+Team Win Over Time — a line chart showing win percentage (% of Total SUM(Did Win)) per team trended by Month(Completion Date), filtered to a specific team
+
+Per-Team Win Progression — individual win progression charts for Teams 0, 1, and 3, each using table calculations for cumulative win share over time
+
+Matches Win per Player — a ranked view of players by total wins, sorted descending
+
+Exploratory Dashboard
+The Exploratory Dashboard enables self-service analysis with interactive action filters:
+
+Medal Counts per Player — a horizontal bar chart of total medal count per gamertag with a user-driven filter; clicking a player propagates as an action filter to downstream sheets
+
+Top 5 Medals Won Across Time — a stacked area chart showing the top 5 medal types by % of Total COUNT(medals) trended over Month(Completion Date), with medal name on the color encoding; the Top N filter (count = 5) is ordered by COUNT(medals) descending
+
+Top 50 Spartan Players — a bar chart of top players by SUM(Spartan Rank), filtered to top 50 via a quantitative range filter (SUM(Count) between 2000 and 43812) and sorted descending
+
+Action filter linkage — clicking a player gamertag in any sheet filters the medal breakdown chart via a Tableau action filter, enabling cross-sheet exploration
+
+----------------------------------------------------------------------------------------------
+Resume Bullet Points
+----------------------------------------------------------------------------------------------
+
+Designed and published two Tableau dashboards to Tableau Public analyzing Halo multiplayer data across four joined CSV sources — match details, matches, medals, and player-medal awards — covering competitive team performance and player-level medal analytics
+
+Built an Executive Dashboard featuring ranked team win charts, cumulative win-share line charts by team, and per-player win totals using Top N filters, table calculations for % of total, and month-truncated date aggregations
+
+Developed an Exploratory Dashboard with cross-sheet action filters enabling drill-down from player gamertag → medal type breakdown, incorporating a dynamic top-5 medal trend area chart and a top-50 spartan rank leaderboard

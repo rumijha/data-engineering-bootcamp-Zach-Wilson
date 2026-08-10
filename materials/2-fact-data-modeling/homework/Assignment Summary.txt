@@ -1,0 +1,38 @@
+--------------------------------------------------------------------------------------------------------------------------
+Fact Data Modeling with Cumulative Tables & Reduced Fact Arrays — Devices & Events Dataset
+--------------------------------------------------------------------------------------------------------------------------
+
+Built a full fact modeling pipeline in PostgreSQL using the devices and events dataset, covering data deduplication, cumulative user activity tracking by browser, bitwise date encoding, host-level activity aggregation, and a compressed monthly reduced fact table.
+
+What Was Built
+1. Deduplication of game_details into a Fact Table
+
+Created the fact_game_details table with prefixed dimension columns (dim_) and measure columns (m_) following fact table naming conventions. Used ROW_NUMBER() OVER (PARTITION BY game_id, team_id, player_id) to eliminate duplicates on join with the games table, and derived boolean flags for DNP, DND, and NWT statuses via POSITION() string matching on the comment field. Minutes played were parsed from MM:SS string format using SPLIT_PART and converted to decimal hours.
+
+2. user_devices_cumulated DDL & Cumulative Query
+
+Defined the user_devices_cumulated table with (user_id, browser_type, date) as the composite primary key and a device_activity_datelist DATE[] column to accumulate active dates per user per browser. The cumulative load query joins events with devices to resolve browser_type, deduplicates at the event level, then uses a FULL OUTER JOIN between yesterday's snapshot and today's events to append new active dates to each user's array.
+
+3. datelist_int Bitwise Encoding
+
+Converted the device_activity_datelist array into a 32-bit integer using bit-position arithmetic — each day's activity is mapped to a bit position via POW(2, 31 - days_since), summed, and cast to BIT(32). Applied BIT_COUNT() to count total active days in a month and used bitwise AND masking (& '11111110...') to count active days within just the last week — enabling highly efficient activity-window queries.
+
+4. hosts_cumulated DDL & Incremental Query
+
+Created a hosts_cumulated table tracking host_activity_datelist DATE[] per host, partitioned by month_start and metric_name. The incremental query appends each day's new event dates to the host's existing date array using UNNEST + DISTINCT deduplication, with an ON CONFLICT ... DO UPDATE upsert pattern to handle re-runs safely.
+
+5. host_activity_reduced DDL & Incremental Load
+
+Defined a monthly reduced fact table with hit_array INT[] and unique_visitors NUMERIC[] — one element per day of the month — to compress a full month of per-host traffic into two arrays. The incremental load appends each day's COUNT(1) and COUNT(DISTINCT user_id) to the arrays, padding with ARRAY_FILL(0, ...) for any leading days if a host appears mid-month for the first time, and upserts via ON CONFLICT.
+
+--------------------------------------------------------------------------------------------------------------------------
+Resume Bullet Points
+--------------------------------------------------------------------------------------------------------------------------
+
+Built a fact table deduplication pipeline for NBA game details using ROW_NUMBER() window functions, joining raw game_details with games, and deriving boolean player-status flags and decimal minutes from raw string fields
+
+Engineered cumulative user device activity tables in PostgreSQL tracking active dates per user per browser type, using array accumulation with daily FULL OUTER JOIN incremental loads from events and devices datasets
+
+Implemented bitwise date encoding (datelist_int) to compress 31-day user activity history into a single BIT(32) integer, enabling O(1) activity-window queries using BIT_COUNT() and bitmask AND operations
+
+Designed a monthly reduced fact table (host_activity_reduced) storing daily hit counts and unique visitor counts as integer arrays per host, loaded incrementally day-by-day with upsert conflict resolution

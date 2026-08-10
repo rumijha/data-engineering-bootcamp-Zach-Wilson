@@ -1,0 +1,38 @@
+-------------------------------------------------------------------------------------------
+Project Summary
+Dimensional Data Modeling with Slowly Changing Dimensions (SCD) — Actor Films Dataset
+-------------------------------------------------------------------------------------------
+
+Designed and implemented a dimensional data model in PostgreSQL to track actor performance history over time using the actor_films dataset. The project demonstrated core data engineering concepts including custom type definitions, cumulative table design, and Type 2 SCD pattern implementation.
+
+What Was Built
+1. Custom Type Definitions & actors Table DDL
+
+Defined two custom PostgreSQL types — film_stats (a composite struct holding filmid, film, votes, and rating) and quality_class (an ENUM with values star, good, average, bad) — then created an actors table storing a cumulative array of film_stats per actor alongside their performance tier and activity status, keyed on (actorid, current_year).
+
+2. Cumulative Table Generation
+
+Wrote a year-over-year incremental load query using a FULL OUTER JOIN between the prior year's snapshot and the current year's data from actor_films. The query appends new film records to each actor's film array, recalculates quality_class based on average film rating of the most recent active year, and sets is_active dynamically.
+
+3. SCD Type 2 History Table DDL
+
+Created the actors_history_scd table to track historical changes in quality_class and is_active per actor, using integer-based start_date / end_date fields and a composite primary key of (actor, start_date).
+
+4. Backfill Query
+
+Implemented a single-pass historical backfill using window functions — LAG() to detect changes in quality_class or is_active, a change_indicator_flag, and a running SUM() to group consecutive unchanged periods — then collapsed each stable period into one SCD row with MIN/MAX year bounds.
+
+5. Incremental SCD Load
+
+Built a four-branch incremental pipeline using CTEs to separately handle: unchanged records (extend end date), changed records (close old row + open new row via UNNEST of a typed array), new actors (insert fresh SCD row), and historical records (pass through untouched). All branches are unioned into a final snapshot keyed to current_year.
+
+
+-------------------------------------------------------------------------------------------
+Resume Bullet Points
+-------------------------------------------------------------------------------------------
+
+Designed a cumulative dimensional data model in PostgreSQL for an actor filmography dataset, using custom composite types and ENUM-based performance tiers (star, good, average, bad) derived from rolling average film ratings
+
+Implemented a Type 2 Slowly Changing Dimension (SCD) pipeline to track actor quality class and activity status over time, including a full historical backfill using LAG() window functions and change-detection flags
+
+Built a year-over-year incremental SCD load with a 4-branch CTE architecture handling unchanged, changed, new, and historical records — enabling efficient, auditable dimension history without full table rewrites

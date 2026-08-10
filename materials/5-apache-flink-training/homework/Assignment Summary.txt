@@ -1,0 +1,32 @@
+---------------------------------------------------------------------------------------------------
+Real-Time Stream Processing with Apache Flink — Web Traffic Sessionization
+---------------------------------------------------------------------------------------------------
+
+Built a PyFlink streaming job that consumes live web traffic events from a Kafka topic, sessionizes them by IP address and host with a 5-minute inactivity gap, persists sessions to PostgreSQL, and computes per-host average session depth for comparison across three Tech Creator domains.
+
+What Was Built
+1. Kafka Source Table (DDL)
+
+Defined a Flink SQL source table reading from a Kafka topic over SASL/SSL authentication using credentials injected via environment variables. The event_time field is a raw VARCHAR timestamp string that gets computed into a proper TIMESTAMP(3) column via TO_TIMESTAMP(), with a 15-second watermark applied (event_timestamp - INTERVAL '15' SECOND) to handle late-arriving events in the stream.
+
+2. Session Window Sessionization
+
+Applied a Session.with_gap(lit(300).seconds) session window — a 5-minute inactivity gap — partitioned by (ip, host) to group consecutive web events from the same IP address on the same host into a single browsing session. For each closed session, the job outputs session_start, session_end, and event_count (number of events in the session) into the sessionized_events_by_ip_host PostgreSQL sink table via JDBC connector.
+
+3. Per-Host Average Session Depth Aggregation
+
+After writing sessions to PostgreSQL, the job reads back from the sessionized_events_by_ip_host sink, filters to three hosts of interest (zachwilson.techcreator.io, zachwilson.tech, lulu.techcreator.io), groups by host, and computes AVG(event_count) per host — answering the question of how many web events an average user session generates on each domain. Results are written to the avg_events_per_session_by_host PostgreSQL sink.
+
+4. Infrastructure & Configuration
+
+The job uses enable_checkpointing(10_000) (10-second checkpoint interval) for fault tolerance and set_parallelism(1) for local development. Both Kafka credentials and PostgreSQL connection details are fully externalized via environment variables, making the job deployable across environments without code changes.
+
+---------------------------------------------------------------------------------------------------
+Resume Bullet Points
+---------------------------------------------------------------------------------------------------
+
+Built a real-time PyFlink streaming pipeline consuming web traffic events from a Kafka topic over SASL/SSL, applying a 15-second event-time watermark and sessionizing events by (IP, host) using a 5-minute inactivity gap session window
+
+Designed a two-stage streaming architecture in PyFlink: a session detection stage writing (ip, host, session_start, session_end, event_count) to PostgreSQL via JDBC, followed by a downstream aggregation stage computing per-host average session depth across three Tech Creator domains
+
+Configured production-ready Flink job settings including 10-second checkpointing for fault tolerance, environment-variable-based credential injection for Kafka and PostgreSQL, and late-event handling via watermarked event-time semantics

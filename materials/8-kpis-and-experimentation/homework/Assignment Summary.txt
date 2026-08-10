@@ -1,0 +1,50 @@
+--------------------------------------------------------------------------------------------------------
+KPI & Experimentation Design — Instagram User Journey & A/B Test Framework
+--------------------------------------------------------------------------------------------------------
+
+Selected Instagram as the product for analysis, documented a 7-year user journey tracing feature adoption from photo-sharing to Stories to Reels, and designed three structured A/B experiments targeting engagement, connection, and growth with explicit test cell allocations and hypothesis-driven metric frameworks.
+
+What Was Built
+1. User Journey Narrative
+
+Traced the evolution of Instagram usage from initial adoption (photo sharing, following friends) through algorithmic feed personalization and creator discovery, to the current behavior pattern of daily Stories consumption, Reels browsing for entertainment, and occasional social commerce via influencer posts. Framed the competitive pressure from TikTok and YouTube Shorts as the motivation for continued experimentation.
+
+2. Experiment 1: Enhanced Reels Discovery (Engagement)
+
+Tested whether a personalized discovery algorithm reduces irrelevant video exposure and increases session engagement.
+
+Allocation: 50% control (standard feed) / 50% treatment (enhanced discovery mix)
+
+Leading metrics: Average watch time per Reels session; number of Reels liked, shared, or saved per user
+
+Lagging metrics: Weekly Reels retention rate; ad impression volume within the Reels feed
+
+3. Experiment 2: Friend Activity Highlights in Stories (Connection)
+
+Tested whether surfacing a "recent activity highlights" prompt beneath Stories increases engagement with friends' content — targeting the social connection use case that originally drove Instagram adoption.
+
+Allocation: 50% control (standard Stories) / 50% treatment (activity highlights shown)
+
+Leading metrics: Stories viewed per user per session; click-through rate on highlight prompts
+
+Lagging metrics: DAU for the Stories feature; total time spent on the Stories tab
+
+4. Experiment 3: Social Proof Sign-Up CTA (Growth)
+
+Replaced the standard sign-up call-to-action with a personalized social proof message — "Your friend [Name] just shared a photo — see it now!" — to leverage network-driven conversion for new user acquisition.
+
+Allocation: 50% control (standard CTA) / 50% treatment (social proof CTA)
+
+Leading metrics: Sign-up conversion rate (install → completed account); time spent in-app within first 24 hours
+
+Lagging metrics: 30-day retention rate for new users; percentage of new users posting Stories or Reels within their first week
+
+--------------------------------------------------------------------------------------------------------
+Resume Bullet Points
+--------------------------------------------------------------------------------------------------------
+
+Designed three structured A/B experiments for Instagram targeting Reels engagement, Stories connection, and new user growth, with explicit 50/50 test cell allocations, null and alternative hypotheses, and distinct leading vs. lagging metric frameworks for each experiment
+
+Mapped a 7-year user journey across Instagram's product evolution — from photo sharing through algorithmic feed personalization to Reels-first entertainment — framing competitive context (TikTok, YouTube Shorts) as the driver for continued product experimentation
+
+Defined leading and lagging metric hierarchies for each experiment: using short-term behavioral signals (watch time, CTR, conversion rate) as early indicators and long-term retention and DAU as validation of sustained impact

@@ -1,0 +1,30 @@
+-------------------------------------------------------------------------------------------------------------------------
+Applying Analytical Patterns — State Change Tracking, GROUPING SETS & Window Functions on NBA Data
+-------------------------------------------------------------------------------------------------------------------------
+
+Applied three advanced SQL analytical patterns to NBA player and game datasets: cumulative state change tracking for player career transitions, multi-dimensional aggregation using GROUPING SETS, and streak/window analytics using the gaps-and-islands technique.
+
+What Was Built
+1. Player Career State Change Tracking
+
+Created a player_tracking table and implemented a year-over-year incremental load using a FULL OUTER JOIN between the prior season's snapshot and the current season's data from player_seasons. A five-state CASE expression classifies each player's transition based on their last_game_year relative to the incoming season: New (no prior record), Continued Playing (active last season), Returned from Retirement (gap > 1 year), Retired (present last year, absent this year), and Stayed Retired (absent both years). An INTEGER[] array accumulates each season a player was active, giving a full career activity timeline per row.
+
+2. Multi-Dimensional Aggregation with GROUPING SETS
+
+Built a game_dashboard summary table by joining game_details with player_seasons and aggregating across three grain levels in a single query pass using GROUPING SETS((player_name, team_id), (player_name, season), (team_id)). Used the GROUPING() function to tag each row with an aggregation_level label (player_team, player_season, team), avoiding three separate queries. Followed up with three analytical lookups against the dashboard table: top scorer per team, top scorer per season, and highest-scoring team overall.
+
+3. Window Function Analytics — 90-Game Stretch & LeBron Streak
+
+For the 90-game team win stretch: computed per-game winners by comparing each team's SUM(pts) to the max-scoring team in that game using MAX() OVER(PARTITION BY game_id), then applied a rolling SUM(did_win) OVER(PARTITION BY team_id ORDER BY game_id ROWS BETWEEN 89 PRECEDING AND CURRENT ROW) to count wins in every 90-game window, taking the max per team.
+
+For LeBron's consecutive 10+ point games: used the classic gaps-and-islands pattern — computing two ROW_NUMBER() values (one global, one partitioned by the scored_over_10 flag), then subtracting them to create a grp identifier that stays constant within each consecutive streak. Filtered to groups where scored_over_10 = 1, counted streak lengths, and took the maximum.
+
+-------------------------------------------------------------------------------------------------------------------------
+Resume Bullet Points
+-------------------------------------------------------------------------------------------------------------------------
+
+Implemented player career state change tracking using a cumulative FULL OUTER JOIN pipeline in PostgreSQL, classifying year-over-year transitions (New, Continued, Retired, Returned, Stayed Retired) from player_seasons with an accumulated integer array of active seasons
+
+Designed a multi-dimensional GROUPING SETS aggregation across player-team, player-season, and team grain levels in a single SQL pass, tagging each row with an aggregation_level label using GROUPING() to power a self-contained analytical dashboard table
+
+Applied rolling window and gaps-and-islands techniques to derive NBA team win streaks over any 90-game stretch using ROWS BETWEEN 89 PRECEDING AND CURRENT ROW, and to compute LeBron James's longest consecutive 10+ point scoring run using dual ROW_NUMBER() differencing
