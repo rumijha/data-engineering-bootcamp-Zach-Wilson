@@ -9,7 +9,7 @@ Halo match analytics with explicit join strategies.
 - sortWithinPartitions is compared on the joined data to find the sort order
   that produces the smallest Parquet output.
 
-Run:  DATA_DIR=/path/to/data python "2 Spark Fundamentals.py"   (defaults to /home/iceberg/data)
+Run:  python "2 Spark Fundamentals.py"  (set DATA_DIR to read from a folder other than /home/iceberg/data)
 """
 import os
 import glob
@@ -19,16 +19,11 @@ from pyspark.sql import SparkSession
 from pyspark.sql.functions import broadcast, col, countDistinct, sum as spark_sum
 
 DATA_DIR = os.environ.get("DATA_DIR", "/home/iceberg/data")
-OUT_DIR = os.environ.get("OUT_DIR", os.path.join(DATA_DIR, "output"))
 NUM_BUCKETS = 16
 MIN_GAMES = 10  # players with fewer games are excluded from the kills-per-game ranking
 
-spark = (
-    SparkSession.builder
-    .appName("GameAnalytics")
-    .config("spark.sql.warehouse.dir", os.path.join(OUT_DIR, "warehouse"))
-    .getOrCreate()
-)
+spark = SparkSession.builder.appName("GameAnalytics").getOrCreate()
+WAREHOUSE_DIR = spark.conf.get("spark.sql.warehouse.dir").replace("file:", "")
 
 
 def read_csv(name):
@@ -70,7 +65,7 @@ for name, df in [("match_details", match_details),
                  ("matches", matches),
                  ("medals_matches_players", medals_matches_players)]:
     spark.sql(f"DROP TABLE IF EXISTS {name}_bucketed")
-    shutil.rmtree(os.path.join(OUT_DIR, "warehouse", f"{name}_bucketed"), ignore_errors=True)
+    shutil.rmtree(os.path.join(WAREHOUSE_DIR, f"{name}_bucketed"), ignore_errors=True)
     (df.write.mode("overwrite")
        .bucketBy(NUM_BUCKETS, "match_id")
        .sortBy("match_id")
@@ -143,7 +138,7 @@ variants = {
 }
 print("Parquet size by sort order:")
 for name, df in variants.items():
-    path = os.path.join(OUT_DIR, name)
+    path = os.path.join(DATA_DIR, name)
     df.write.mode("overwrite").parquet(path)
     print(f"  {name:<30} {dir_size(path):>12,} bytes")
 

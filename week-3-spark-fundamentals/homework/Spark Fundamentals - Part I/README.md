@@ -50,4 +50,4 @@ Sorting by the low-cardinality columns, lowest-cardinality first (`mapid`, then 
 #### How To Run the Project
 1. Place the CSV files in `/home/iceberg/data/`, or set `DATA_DIR` to their folder.
 2. Run `1 Spark Fundamentals.py` to preview the datasets.
-3. Run `2 Spark Fundamentals.py`. It prints the join checks, the answers, and the Parquet sizes, and writes bucketed tables and Parquet files under `DATA_DIR/output` (or `OUT_DIR`).
+3. Run `2 Spark Fundamentals.py`. It prints the join checks, the answers, and the Parquet sizes. The sort-order outputs are written next to the CSV files (`sorted_by_playlist`, `sorted_by_map`, and so on), and the bucketed tables go to Spark's warehouse folder.
