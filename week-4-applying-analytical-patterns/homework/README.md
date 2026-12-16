@@ -24,11 +24,11 @@ The project utilizes datasets from the Week 1 environment:
 
 ###### Multi-Dimensional Aggregation Dashboard
 **game_dashboard** - A summarized table populated using `GROUPING SETS`.
-*   Aggregates total points and games played across three dimensions simultaneously: `(player_name, team_id)`, `(player_name, season)`, and `(team_id)`.
+*   Aggregates total points, games played, and games won across three dimensions simultaneously: `(player_name, team_id)`, `(player_name, season)`, and `(team_id)`.
 *   Uses the `GROUPING()` function to dynamically tag each row with its specific `aggregation_level`.
 
 ###### Window Functions & Streak Analytics
-*   **90-Game Rolling Wins:** Employs `MAX() OVER(PARTITION BY game_id)` to identify game winners, then applies a rolling `SUM(did_win) OVER(PARTITION BY team_id ORDER BY game_id ROWS BETWEEN 89 PRECEDING AND CURRENT ROW)` to calculate wins in any 90-game window.
+*   **90-Game Rolling Wins:** Builds one row per team per game from the `games` table (home and visitor), then applies a rolling `SUM(did_win) OVER(PARTITION BY team_id ORDER BY game_date_est ROWS BETWEEN 89 PRECEDING AND CURRENT ROW)` to calculate wins in any 90-game window.
 *   **LeBron's Consecutive Scoring:** Utilizes the gaps-and-islands technique by computing a global `ROW_NUMBER()` and a partitioned `ROW_NUMBER()`. Subtracting these generates a constant grouping ID for consecutive games where LeBron scored over 10 points.
 
 #### Project Files
@@ -41,18 +41,19 @@ The project is broken down into several SQL scripts addressing specific assignme
     *   Appends active years into an `INTEGER[]` array to maintain a full timeline of active seasons per player.
 
 *   *1.2 Applying Analytical Pattern (grouping sets).sql*: 
-    *   Generates the `game_dashboard` table to summarize points and games played.
+    *   Deduplicates `game_details` and takes each game's season and result from the `games` table, so every game is counted once.
+    *   Generates the `game_dashboard` table to summarize points, games played, and games won.
     *   Applies `GROUPING SETS` to aggregate data simultaneously across three dimensions: `(player_name, team_id)`, `(player_name, season)`, and `(team_id)`.
     *   Uses the `GROUPING()` function to dynamically assign an `aggregation_level` tag to each row.
-    *   Includes analytical lookup queries to find the top scorer per team, top scorer per season, and highest-scoring team overall.
+    *   Includes lookup queries for the player with the most points for one team, the player with the most points in one season, and the team with the most wins.
 
 *   *1.3.1 Applying Analytical Pattern (90 games win in a stretch).sql*: 
-    *   Determines game winners by comparing team points using `MAX() OVER(PARTITION BY game_id)`.
+    *   Takes game winners from `home_team_wins` in the `games` table and orders each team's games by date.
     *   Applies a rolling window function (`SUM(did_win) OVER(...)` with `ROWS BETWEEN 89 PRECEDING AND CURRENT ROW`) to count wins within any 90-game stretch.
     *   Extracts the maximum 90-game win stretch for each team.
 
 *   *1.3.2 Applying Analytical Pattern (max game win - Lebron with pts +10).sql*: 
-    *   Implements the gaps-and-islands technique to find LeBron James's longest consecutive streak of scoring over 10 points.
+    *   Implements the gaps-and-islands technique to find LeBron James's longest consecutive streak of scoring over 10 points, counting each game once, in date order, and only games he played.
     *   Computes two separate `ROW_NUMBER()` values (one global, one partitioned by a boolean scoring flag).
     *   Subtracts the row numbers to generate a constant grouping ID for consecutive streaks, allowing for an accurate count of maximum consecutive games.
 
@@ -60,3 +61,14 @@ The project is broken down into several SQL scripts addressing specific assignme
 1.  **State Change Tracking:** Run `1.1 Applying Analytical Pattern (player growth).sql` to incrementally build the `player_tracking` history table.
 2.  **Aggregation Dashboard:** Run `1.2 Applying Analytical Pattern (grouping sets).sql` to create the aggregated `game_dashboard` table and execute the lookup queries.
 3.  **Streak Analytics:** Run `1.3.1 Applying Analytical Pattern (90 games win in a stretch).sql` to analyze team win stretches, and run `1.3.2 Applying Analytical Pattern (max game win - Lebron with pts +10).sql` to calculate LeBron James's scoring streaks.
+
+#### Results
+Run on the bootcamp NBA dataset (games from January 2016 to December 2022, all game types included):
+
+| Question | Answer |
+|---|---|
+| Most points for a single team | Giannis Antetokounmpo, Milwaukee Bucks: 15,556 |
+| Most points in a single season | James Harden, 2018 season: 3,247 |
+| Most games won | Golden State Warriors: 445 of 690 |
+| Most wins in any 90-game stretch | Golden State Warriors: 77 |
+| LeBron James's longest streak of 11+ point games | 134 games (Oct 2016 – Jan 2018) |

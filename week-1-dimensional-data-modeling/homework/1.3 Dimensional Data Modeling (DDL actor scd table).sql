@@ -8,5 +8,5 @@ CREATE TABLE actors_history_scd
 	start_date      INTEGER,
 	end_date        INTEGER,
 	current_year    INTEGER,
-    PRIMARY KEY (actor, start_date)
+    PRIMARY KEY (actorid, current_year, start_date)  -- actorid, not actor: different actors can share a name
 );

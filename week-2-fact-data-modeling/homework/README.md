@@ -55,9 +55,9 @@ The project is broken down into several SQL scripts addressing specific assignme
 *   *3_user_devices_cumulative_query.sql*: A cumulative query joining `events` and `devices` that incrementally generates the `device_activity_datelist`.
     *   Joins `events` and `devices` tables to resolve `browser_type` and deduplicates records at the daily event level using `DISTINCT`.
     *   Performs a `FULL OUTER JOIN` between the previous day's snapshot and the current day's events.
-    *   Appends new active dates to each user's `device_activity_datelist` array using `ARRAY_AGG` and array concatenation (`||`).
+    *   Prepends today's date to each user's `device_activity_datelist` array with array concatenation (`||`), carrying inactive users forward unchanged.
 
-*   *4_datelist_int_generation.sql*: Converts the `device_activity_datelist` into a `datelist_int` using bit-position arithmetic, enabling O(1) bitwise operations like `BIT_COUNT()`.
+*   *4_datelist_int_generation.sql*: Converts the month-end snapshot of `device_activity_datelist` into a `datelist_int` using bit-position arithmetic, enabling O(1) bitwise operations like `BIT_COUNT()`. A user active on any browser on a given day gets that day's bit.
     *   Maps each day's activity to a bit position using `POW(2, 31 - days_since)` and casts it to a 32-bit integer (`BIT(32)`).
     *   Utilizes `BIT_COUNT()` to efficiently count the total number of active days in a month.
     *   Applies a bitwise AND mask (`& '111111100000...'`) to isolate and count active days specifically within the last week.

@@ -44,7 +44,7 @@ The project is broken down into several SQL scripts addressing specific assignme
 * *1.3 Dimensional Data Modeling (DDL actor scd table).sql*: Creates the DDL for the `actors_history_scd` table to implement Type 2 dimension modeling.
   * Implements SCD Type 2 using `start_date` and `end_date` to bound each historical row.
   * Tracks `quality_class` and `is_active` for each actor.
-  * Uses a composite primary key on `(actor, start_date)` (or `(actorid, start_date)`).
+  * Uses a composite primary key on `(actorid, current_year, start_date)`. Keying on `actorid` rather than the actor's name matters: six names in the dataset belong to more than one actor.
   * Ensures only one “current” row per actor (typically via a sentinel `end_date`).
 
 * *1.4 Dimensional Data Modeling (Backfill actor history scd table).sql*: A backfill query utilizing window functions (`LAG`, `SUM`) to populate the entire `actors_history_scd` table in a single run.
@@ -77,3 +77,6 @@ The project is broken down into several SQL scripts addressing specific assignme
 
 5. **Incremental SCD updates (ongoing)**
    * For each new year of data, run `1.5 Dimensional Data Modeling (Incremental load actor history scd table).sql` to merge new `actors` snapshots into `actors_history_scd` without rewriting the entire table.
+
+#### Validation
+Running the incremental load for 1974 on top of the 1973 backfill produces exactly the same rows as a full backfill through 1974 (zero differences in either direction), which confirms both paths implement the same SCD logic.

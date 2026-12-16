@@ -1,3 +1,5 @@
+-- Loads one year into the cumulative actors table: last year's snapshot (1972) + this year's films (1973).
+-- Run once per year, moving both years forward by one, to build the full table (1970-2021).
 -- TRUNCATE TABLE actors;
 WITH last_year AS (
     SELECT * 
@@ -25,9 +27,9 @@ SELECT
              ELSE ly.films
         END as films,
         CASE WHEN ty.year IS NOT NULL THEN
-                 (CASE WHEN ROUND(avg_rating) > 8 THEN 'star'
-                       WHEN ROUND(avg_rating) > 7 THEN 'good'
-                       WHEN ROUND(avg_rating) > 6 THEN 'average'
+                 (CASE WHEN avg_rating > 8 THEN 'star'
+                       WHEN avg_rating > 7 THEN 'good'
+                       WHEN avg_rating > 6 THEN 'average'
                        ELSE 'bad' 
                     END)::quality_class
              ELSE ly.quality_class

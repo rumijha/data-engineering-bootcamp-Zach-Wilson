@@ -4,8 +4,8 @@ WITH movie_started AS (
            current_year,
            quality_class,
 		   is_active,
-           LAG(quality_class, 1) OVER (PARTITION BY actor ORDER BY current_year) AS prev_quality_class,
-		   LAG(is_active, 1) OVER (PARTITION BY actor ORDER BY current_year) AS prev_is_active
+           LAG(quality_class, 1) OVER (PARTITION BY actorid ORDER BY current_year) AS prev_quality_class,
+		   LAG(is_active, 1) OVER (PARTITION BY actorid ORDER BY current_year) AS prev_is_active
     FROM actors
 	WHERE current_year <= 1973
 ),	 
@@ -19,7 +19,7 @@ change_indicator AS (
 ),
 actor_status AS (
 	SELECT * ,
-			SUM(change_indicator_flag) OVER(PARTITION BY actor ORDER BY current_year) AS actor_status_flag
+			SUM(change_indicator_flag) OVER(PARTITION BY actorid ORDER BY current_year) AS actor_status_flag
 	FROM change_indicator
 ),
 actor_history AS (
