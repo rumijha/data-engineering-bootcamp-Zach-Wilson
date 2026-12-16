@@ -135,3 +135,7 @@ dump.sql
 # Personal workspace files
 .idea/*
 .vscode/*
+
+# ignore kafka credentials
+.env
+Kafka Credentials.txt
