@@ -28,9 +28,9 @@ SELECT
     CASE 
         WHEN ty.year IS NOT NULL THEN
             CASE 
-                WHEN ROUND(avg_rating) > 8 THEN 'star'
-                WHEN ROUND(avg_rating) > 7 THEN 'good'
-                WHEN ROUND(avg_rating) > 6 THEN 'average'
+                WHEN avg_rating > 8 THEN 'star'
+                WHEN avg_rating > 7 THEN 'good'
+                WHEN avg_rating > 6 THEN 'average'
                 ELSE 'bad' 
             END
         ELSE ly.quality_class
@@ -56,4 +56,8 @@ def main():
     films_df = spark.table("actor_films")
     
     output_df = do_actor_film_transformation(spark, actors_df, films_df)
-    output_df.write.mode("overwrite").insertInto("actor_film_scd")
+    output_df.write.mode("overwrite").insertInto("actors")
+
+
+if __name__ == "__main__":
+    main()

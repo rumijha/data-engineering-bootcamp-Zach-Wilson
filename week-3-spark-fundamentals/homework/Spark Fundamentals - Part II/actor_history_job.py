@@ -1,13 +1,13 @@
 from pyspark.sql import SparkSession
 from pyspark.sql.window import Window
-from pyspark.sql.functions import lag, col, when, sum as spark_sum, min as spark_min, max as spark_max
+from pyspark.sql.functions import lag, col, lit, when, sum as spark_sum, min as spark_min, max as spark_max
 
 def do_actor_history_transformation(spark, actors_df):
     # Filter actors by current_year <= 1973
     movie_started_df = actors_df.filter(col("current_year") <= 1973)
 
-    # Define window partitioned by actor ordered by current_year
-    window_spec = Window.partitionBy("actor").orderBy("current_year")
+    # Define window partitioned by actorid (names are not unique) ordered by current_year
+    window_spec = Window.partitionBy("actorid").orderBy("current_year")
 
     # Add lag columns for quality_class and is_active
     lag_quality = lag("quality_class", 1).over(window_spec)
@@ -25,7 +25,7 @@ def do_actor_history_transformation(spark, actors_df):
     )
 
     # Add actor_status_flag as cumulative sum over partition & order
-    window_spec_cumsum = Window.partitionBy("actor").orderBy("current_year").rowsBetween(Window.unboundedPreceding, 0)
+    window_spec_cumsum = Window.partitionBy("actorid").orderBy("current_year").rowsBetween(Window.unboundedPreceding, 0)
     actor_status_df = change_indicator_df.withColumn(
         "actor_status_flag",
         spark_sum("change_indicator_flag").over(window_spec_cumsum)
@@ -38,7 +38,7 @@ def do_actor_history_transformation(spark, actors_df):
         spark_min("current_year").alias("start_date"),
         spark_max("current_year").alias("end_date")
     ).withColumn(
-        "current_year", col("end_date") * 0 + 1973  # setting current_year to 1973 as per query
+        "current_year", lit(1973)
     ).select(
         "actorid", "actor", "quality_class", "is_active", "start_date", "end_date", "current_year"
     )
@@ -55,4 +55,8 @@ def main():
     actors_df = spark.table("actors")  
 
     output_df = do_actor_history_transformation(spark, actors_df)
-    output_df.write.mode("overwrite").insertInto("actor_history_scd")
+    output_df.write.mode("overwrite").insertInto("actors_history_scd")
+
+
+if __name__ == "__main__":
+    main()

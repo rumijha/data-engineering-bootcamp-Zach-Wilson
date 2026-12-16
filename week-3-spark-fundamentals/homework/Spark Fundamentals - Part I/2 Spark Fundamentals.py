@@ -1,154 +1,150 @@
-from pyspark.sql import SparkSession
+"""
+Halo match analytics with explicit join strategies.
+
+- Automatic broadcast joins are disabled, then the two small lookup tables
+  (medals, maps) are broadcast explicitly.
+- The three large tables are written as bucketed tables (16 buckets on match_id),
+  so joining them on match_id needs no shuffle.
+- Aggregations answer four questions about players, playlists, maps and medals.
+- sortWithinPartitions is compared on the joined data to find the sort order
+  that produces the smallest Parquet output.
+
+Run:  DATA_DIR=/path/to/data python "2 Spark Fundamentals.py"   (defaults to /home/iceberg/data)
+"""
 import os
-from pyspark.sql.functions import broadcast
-from pyspark.sql.functions import col, sum as spark_sum, count, expr
+import glob
+import shutil
+
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import broadcast, col, countDistinct, sum as spark_sum
+
+DATA_DIR = os.environ.get("DATA_DIR", "/home/iceberg/data")
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(DATA_DIR, "output"))
+NUM_BUCKETS = 16
+MIN_GAMES = 10  # players with fewer games are excluded from the kills-per-game ranking
+
+spark = (
+    SparkSession.builder
+    .appName("GameAnalytics")
+    .config("spark.sql.warehouse.dir", os.path.join(OUT_DIR, "warehouse"))
+    .getOrCreate()
+)
 
 
-# Initialize Spark Session
-spark = SparkSession.builder.appName("GameAnalytics").getOrCreate()
+def read_csv(name):
+    return (spark.read.option("header", "true").option("inferSchema", "true")
+            .csv(os.path.join(DATA_DIR, f"{name}.csv")))
 
 
-# Reading all the files
-matches_df = spark.read.option("header", "true").csv("/home/iceberg/data/matches.csv")
-match_details_df = spark.read.option("header", "true").csv("/home/iceberg/data/match_details.csv")
-medals_df = spark.read.option("header", "true").csv("/home/iceberg/data/medals.csv")
-medals_matches_players_df = spark.read.option("header", "true").csv("/home/iceberg/data/medals_matches_players.csv")
-maps_df = spark.read.option("header", "true").csv("/home/iceberg/data/maps.csv")
+def plan(df):
+    """Physical plan as a string, used to confirm which join strategy Spark chose."""
+    return df._jdf.queryExecution().executedPlan().toString()
 
 
-# Disable automatic broadcast joins
+def dir_size(path):
+    """Total size of the Parquet part files in a directory (os.path.getsize on the folder is not enough)."""
+    return sum(os.path.getsize(f) for f in glob.glob(os.path.join(path, "part-*.parquet")))
+
+
+matches = read_csv("matches")
+match_details = read_csv("match_details")
+medals = read_csv("medals")
+medals_matches_players = read_csv("medals_matches_players")
+maps = read_csv("maps")
+
+# ------------------------------------------------------------------ 1. broadcast joins
 spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "-1")
 
+medals_lookup = medals.select("medal_id", col("name").alias("medal_name"))
+maps_lookup = maps.select("mapid", col("name").alias("map_name"))
 
-# Explicitly broadcast medals and maps
-broadcast_medals_df = broadcast(medals_df)
-broadcast_maps_df = broadcast(maps_df)
+matches_with_maps = matches.join(broadcast(maps_lookup), "mapid", "left")
+medal_awards = medals_matches_players.join(broadcast(medals_lookup), "medal_id", "left")
 
-# Join broadcast medals and maps
-broadcast_join_df = (
-    match_details_df
-    .join(matches_df, match_details_df.match_id == matches_df.match_id, "inner")
-    # Join with broadcasted maps
-    .join(broadcast_maps_df, matches_df.mapid == broadcast_maps_df.mapid, "left")
-    # Join with medal_matches_player
-    .join(medals_matches_players_df,
-          (match_details_df.match_id == medals_matches_players_df.match_id) &
-          (match_details_df.player_gamertag == medals_matches_players_df.player_gamertag),
-          "left")
-    # Join with broadcasted medals
-    .join(broadcast_medals_df, medals_matches_players_df.medal_id == broadcast_medals_df.medal_id, "left")
+assert "BroadcastHashJoin" in plan(matches_with_maps), "maps was not broadcast"
+assert "BroadcastHashJoin" in plan(medal_awards), "medals was not broadcast"
+print("Broadcast joins confirmed for maps and medals")
+
+# ------------------------------------------------------------------ 2. bucket joins
+for name, df in [("match_details", match_details),
+                 ("matches", matches),
+                 ("medals_matches_players", medals_matches_players)]:
+    spark.sql(f"DROP TABLE IF EXISTS {name}_bucketed")
+    shutil.rmtree(os.path.join(OUT_DIR, "warehouse", f"{name}_bucketed"), ignore_errors=True)
+    (df.write.mode("overwrite")
+       .bucketBy(NUM_BUCKETS, "match_id")
+       .sortBy("match_id")
+       .saveAsTable(f"{name}_bucketed"))
+
+md_b = spark.table("match_details_bucketed")
+m_b = spark.table("matches_bucketed")
+mmp_b = spark.table("medals_matches_players_bucketed")
+
+bucketed_join = md_b.join(m_b, "match_id")
+shuffles_plain = plan(match_details.join(matches, "match_id")).count("Exchange hashpartitioning")
+shuffles_bucketed = plan(bucketed_join).count("Exchange hashpartitioning")
+print(f"Shuffles in the join: {shuffles_plain} without bucketing, {shuffles_bucketed} with bucketing")
+assert "Exchange hashpartitioning" not in plan(bucketed_join), "bucket join still shuffles"
+print("Bucket join confirmed: match_details x matches joins on match_id with no shuffle")
+
+# Match-level grain: one row per player per match, with match attributes and map name
+player_matches = (
+    bucketed_join
+    .join(broadcast(maps_lookup), "mapid", "left")
+    .select("match_id", "player_gamertag", "player_total_kills",
+            "playlist_id", "mapid", "map_name")
 )
-# Show the result
-broadcast_join_df.show(5)
 
-
-# Bucket match_details, matches, and medal_matches_players on match_id with 16 buckets
-match_details_bucketed = match_details_df.repartition(16, "match_id")
-matches_bucketed = matches_df.repartition(16, "match_id")
-medals_matches_players_bucketed = medals_matches_players_df.repartition(16, "match_id")
-
-# Join match_details, matches, and medal_matches_players on match_id
-bucketed_join_df = (
-    match_details_bucketed
-    .join(matches_bucketed, "match_id")
-    .join(medals_matches_players_bucketed, "match_id")
+# Medal grain: one row per medal type per player per match.
+# Joined on match_id AND player_gamertag, so medals stay with the player who earned them.
+player_medals = (
+    mmp_b.join(m_b.select("match_id", "mapid"), "match_id")
+    .join(broadcast(medals_lookup), "medal_id", "left")
+    .join(broadcast(maps_lookup), "mapid", "left")
 )
-# Show the result
-bucketed_join_df.show(5)
 
+# ------------------------------------------------------------------ 3. aggregations
+print(f"Player with the most kills per game (at least {MIN_GAMES} games):")
+(player_matches.groupBy("player_gamertag")
+    .agg(spark_sum("player_total_kills").alias("total_kills"),
+         countDistinct("match_id").alias("games_played"))
+    .filter(col("games_played") >= MIN_GAMES)
+    .withColumn("avg_kills_per_game", col("total_kills") / col("games_played"))
+    .orderBy(col("avg_kills_per_game").desc())
+    .show(1, truncate=False))
 
-#### Aggregate code
+print("Most played playlist:")
+(m_b.groupBy("playlist_id").agg(countDistinct("match_id").alias("matches"))
+    .orderBy(col("matches").desc()).show(1, truncate=False))
 
+print("Most played map:")
+(m_b.join(broadcast(maps_lookup), "mapid", "left")
+    .groupBy("mapid", "map_name").agg(countDistinct("match_id").alias("matches"))
+    .orderBy(col("matches").desc()).show(1, truncate=False))
 
-# Which player averages the most kills per game?
-# 1. Calculate total kills and total games played per player
-player_stats_df = (
-    match_details_df
-    .groupBy("player_gamertag")
-    .agg(
-        spark_sum("player_total_kills").alias("total_kills"),
-        count("match_id").alias("games_played")
-    )
-)
-# 2. Calculate average kills per game for each player
-player_avg_kills_df = player_stats_df.withColumn(
-    "average_kills_per_game",
-    col("total_kills") / col("games_played")
-)
-# 3. Find the player with the highest average kills per game
-highest_kills_player = player_avg_kills_df.orderBy(col("average_kills_per_game").desc()).limit(1)
-# Show the result
-highest_kills_player.show()
+print("Map with the most Killing Spree medals:")
+(player_medals.filter(col("medal_name") == "Killing Spree")
+    .groupBy("mapid", "map_name").agg(spark_sum("count").alias("killing_sprees"))
+    .orderBy(col("killing_sprees").desc()).show(1, truncate=False))
 
+# ------------------------------------------------------------------ 4. sortWithinPartitions
+# Same data, same number of partitions, different sort orders. Sorting by low-cardinality
+# columns puts equal values next to each other, which Parquet's run-length and dictionary
+# encoding compress much better.
+base = player_matches.repartition(NUM_BUCKETS, "match_id").cache()
+base.count()
 
-# Which playlist gets played the most?
-# 1. Group by playlist_id and count matches
-playlist_counts_df = (
-    matches_df
-    .groupBy("playlist_id")
-    .agg(count("match_id").alias("match_count"))
-)
-# 2. Order by match count descending to get the most played playlist at the top
-most_played_playlist = playlist_counts_df.orderBy(col("match_count").desc()).limit(1)
-# 3. Show the result
-most_played_playlist.show()
+variants = {
+    "unsorted": base,
+    "sorted_by_playlist": base.sortWithinPartitions("playlist_id"),
+    "sorted_by_map": base.sortWithinPartitions("mapid"),
+    "sorted_by_playlist_then_map": base.sortWithinPartitions("playlist_id", "mapid"),
+    "sorted_by_map_then_playlist": base.sortWithinPartitions("mapid", "playlist_id"),
+}
+print("Parquet size by sort order:")
+for name, df in variants.items():
+    path = os.path.join(OUT_DIR, name)
+    df.write.mode("overwrite").parquet(path)
+    print(f"  {name:<30} {dir_size(path):>12,} bytes")
 
-
-# Which map gets played the most?
-# 1. Group by mapid and count matches
-map_play_counts_df = matches_df.groupBy("mapid").agg(count("match_id").alias("match_count"))
-# 2. Order by count descending to get the most played map at the top
-most_played_map = map_play_counts_df.orderBy(col("match_count").desc()).limit(1)
-# 3. Show the result
-most_played_map.show()
-
-
-# Which map do players get the most Killing Spree medals on?
-# 1. Filter medals to get "Killing Spree"
-killing_spree_medal = broadcast_medals_df.filter(col("name") == "Killing Spree").select("medal_id")
-# 2. Join medal_matches_players with filtered Killing Spree medal
-killing_spree_occurrences = medals_matches_players_bucketed.join(
-    killing_spree_medal, "medal_id"
-).select("match_id", "player_gamertag")
-# 3. Join with matches to get mapid for each killing spree instance
-killing_spree_with_map = killing_spree_occurrences.join(
-    matches_bucketed.select("match_id", "mapid"), "match_id"
-)
-# 4. Group by mapid and count number of killing sprees on each map
-map_killing_spree_counts = killing_spree_with_map.groupBy("mapid").agg(
-    count("*").alias("killing_spree_count")
-)
-# 5. Join with broadcast_maps_df to get map names
-map_killing_spree_with_name = map_killing_spree_counts.join(
-    broadcast_maps_df.select("mapid", "name"), "mapid"
-)
-# 6. Order by count descending to get the map with the most killing sprees
-most_killing_spree_map = map_killing_spree_with_name.orderBy(
-    col("killing_spree_count").desc()).limit(1)
-# 7. Show the result
-most_killing_spree_map.show()
-
-
-# Try different `.sortWithinPartitions` to see which has the smallest data size
-# using playlist_counts_df and map_play_counts_df from above
-
-# 1. Sort within partitions by playlist_id
-sorted_by_playlist = playlist_counts_df.sortWithinPartitions("playlist_id")
-sorted_by_playlist.write.mode("overwrite").parquet("/home/iceberg/data/sorted_by_playlist")
-
-# 2. Sort within partitions by mapid
-sorted_by_map = map_play_counts_df.sortWithinPartitions("mapid")
-sorted_by_map.write.mode("overwrite").parquet("/home/iceberg/data/sorted_by_map")
-
-
-# Printing File size
-file_path_playlist = "/home/iceberg/data/sorted_by_playlist"
-playlist_file_size_bytes = os.path.getsize(file_path_playlist)
-print(f"Playlist File size: {playlist_file_size_bytes} bytes")
-
-file_path_map = "/home/iceberg/data/sorted_by_map"
-map_file_size_bytes = os.path.getsize(file_path_map)
-print(f"Map File size: {map_file_size_bytes} bytes")
-
-# Stop Spark session at the end
 spark.stop()
