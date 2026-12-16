@@ -2,31 +2,31 @@
 Real-Time Stream Processing with Apache Flink — Web Traffic Sessionization
 ---------------------------------------------------------------------------------------------------
 
-Built a PyFlink streaming job that consumes live web traffic events from a Kafka topic, sessionizes them by IP address and host with a 5-minute inactivity gap, persists sessions to PostgreSQL, and computes per-host average session depth for comparison across three Tech Creator domains.
+Built a PyFlink streaming job that reads web traffic events from Kafka, sessionizes them by IP address and host with a 5-minute inactivity gap, and writes both the sessions and a running per-host average session depth to PostgreSQL in a single streaming job. Added a local Kafka, Postgres, and simulated-traffic producer so the pipeline runs without the bootcamp cluster, and a test suite that checks the output against known answers.
 
 What Was Built
 1. Kafka Source Table (DDL)
 
-Defined a Flink SQL source table reading from a Kafka topic over SASL/SSL authentication using credentials injected via environment variables. The event_time field is a raw VARCHAR timestamp string that gets computed into a proper TIMESTAMP(3) column via TO_TIMESTAMP(), with a 15-second watermark applied (event_timestamp - INTERVAL '15' SECOND) to handle late-arriving events in the stream.
+A Flink SQL source table over a Kafka topic, with SASL_SSL credentials for the hosted cluster or PLAINTEXT for local Kafka, all from environment variables. The event_time string is parsed with TO_TIMESTAMP() into a TIMESTAMP(3) column with a 15-second watermark for out-of-order events.
 
 2. Session Window Sessionization
 
-Applied a Session.with_gap(lit(300).seconds) session window — a 5-minute inactivity gap — partitioned by (ip, host) to group consecutive web events from the same IP address on the same host into a single browsing session. For each closed session, the job outputs session_start, session_end, and event_count (number of events in the session) into the sessionized_events_by_ip_host PostgreSQL sink table via JDBC connector.
+Session.with_gap(lit(300).seconds) groups events per (ip, host) into sessions that close after 5 minutes of inactivity. Each session's start, end, and event count are written to sessionized_events_by_ip_host, keyed on (ip, host, session_start) so replays after a restart do not create duplicates.
 
-3. Per-Host Average Session Depth Aggregation
+3. Per-Host Average Session Depth
 
-After writing sessions to PostgreSQL, the job reads back from the sessionized_events_by_ip_host sink, filters to three hosts of interest (zachwilson.techcreator.io, zachwilson.tech, lulu.techcreator.io), groups by host, and computes AVG(event_count) per host — answering the question of how many web events an average user session generates on each domain. Results are written to the avg_events_per_session_by_host PostgreSQL sink.
+The session stream is aggregated per host into the number of sessions and the average events per session, written to avg_events_per_session_by_host with host as the primary key so each row is updated in place as sessions close. Both inserts run in one statement set: the first version waited on the first insert, which never finishes on an endless stream, so the second step never ran.
 
-4. Infrastructure & Configuration
+4. Local Setup, Simulated Traffic, and Tests
 
-The job uses enable_checkpointing(10_000) (10-second checkpoint interval) for fault tolerance and set_parallelism(1) for local development. Both Kafka credentials and PostgreSQL connection details are fully externalized via environment variables, making the job deployable across environments without code changes.
+docker-compose.local.yml adds Kafka, Postgres, and a producer that sends 3 hours of simulated traffic (3,656 events, 707 sessions) with up to 10 seconds of jitter. pytest tests run the job's own functions on small inputs and on the full simulated traffic; the job's output matches the producer's ground truth for all 707 sessions and the per-host averages.
 
 ---------------------------------------------------------------------------------------------------
 Resume Bullet Points
 ---------------------------------------------------------------------------------------------------
 
-Built a real-time PyFlink streaming pipeline consuming web traffic events from a Kafka topic over SASL/SSL, applying a 15-second event-time watermark and sessionizing events by (IP, host) using a 5-minute inactivity gap session window
+Built a real-time PyFlink pipeline that reads web events from Kafka with event-time watermarks and sessionizes them by (IP, host) using a 5-minute session window, writing sessions and a continuously updated per-host average session depth to PostgreSQL through upsert sinks in a single streaming job
 
-Designed a two-stage streaming architecture in PyFlink: a session detection stage writing (ip, host, session_start, session_end, event_count) to PostgreSQL via JDBC, followed by a downstream aggregation stage computing per-host average session depth across three Tech Creator domains
+Created a self-contained local environment with Kafka, PostgreSQL, and a simulated-traffic producer in Docker Compose, so the streaming job can be run and demonstrated end to end without external infrastructure
 
-Configured production-ready Flink job settings including 10-second checkpointing for fault tolerance, environment-variable-based credential injection for Kafka and PostgreSQL, and late-event handling via watermarked event-time semantics
+Validated the streaming logic with pytest on a bounded source with the same watermark: session boundaries, per-key separation, late events, and an end-to-end check in which the job's output matched the generator's ground truth for all 707 sessions

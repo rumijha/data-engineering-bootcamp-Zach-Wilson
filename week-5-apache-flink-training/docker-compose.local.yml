@@ -1,0 +1,71 @@
+# Local, self-contained setup for the sessionization assignment:
+# Kafka and Postgres run in Docker, and a producer sends simulated web traffic.
+# Use together with docker-compose.yml:  make local-up
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: "kafka"
+    ports:
+      - "29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+
+  postgres:
+    image: postgres:14
+    container_name: "postgres"
+    ports:
+      - "5433:5432"   # 5433 on your machine, so it does not clash with another local Postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    volumes:
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  producer:
+    image: python:3.11-slim
+    container_name: "producer"
+    profiles: ["producer"]   # only runs with `make produce`
+    volumes:
+      - ./producer:/opt/producer
+    depends_on:
+      - kafka
+    command: >
+      sh -c "pip install -q kafka-python==2.0.2 &&
+             python /opt/producer/produce_events.py --bootstrap kafka:9092 --topic web_events"
+
+  jobmanager:
+    depends_on:
+      - kafka
+      - postgres
+    volumes:
+      - ./producer:/opt/producer
+    environment:
+      KAFKA_URL: kafka:9092
+      KAFKA_TOPIC: web_events
+      KAFKA_GROUP: web-events-sessionizer
+      KAFKA_SECURITY_PROTOCOL: PLAINTEXT
+      KAFKA_STARTUP_MODE: earliest-offset
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+
+  taskmanager:
+    environment:
+      KAFKA_URL: kafka:9092
+      KAFKA_TOPIC: web_events
+      KAFKA_SECURITY_PROTOCOL: PLAINTEXT
+      KAFKA_STARTUP_MODE: earliest-offset
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/postgres
