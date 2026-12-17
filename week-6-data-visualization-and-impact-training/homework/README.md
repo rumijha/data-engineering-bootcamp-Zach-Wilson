@@ -1,42 +1,53 @@
 ## Tableau Data Visualization - Halo Multiplayer Dashboards
 
 #### Introduction
-This project is part of the Zach Wilson Data Engineer Bootcamp, focusing on Data Visualization using Tableau. The assignment involves taking the Halo multiplayer dataset (`match_details`, `matches`, `medals`, `medals_matches_players`) and creating two distinct, publicly accessible dashboards: an Executive Dashboard for high-level KPIs and an Exploratory Dashboard for detailed, self-service drill-downs.
+This project is part of the Zach Wilson Data Engineer Bootcamp, focusing on Data Visualization using Tableau. The assignment uses the Halo multiplayer dataset (`match_details`, `matches`, `medals`, `medals_matches_players`) to build two publicly accessible dashboards: an Executive Dashboard for high-level trends and an Exploratory Dashboard for self-service, player-level drill-downs.
 
 #### Project Description
-In this project, I engineered and published two interactive Tableau dashboards that analyze competitive team performance and player-level medal distributions within Halo multiplayer matches. The project demonstrates proficiency in data federations (joining multiple CSVs), implementing calculated fields and table calculations, utilizing top N and quantitative range filters, and creating interactive cross-sheet action filters to drive user exploration.
+The project builds and publishes two interactive Tableau dashboards that analyze win patterns by side (red vs. blue) over time and player-level performance and medals. It uses Tableau relationships across four tables, table calculations, Top N filters, aliases, and cross-sheet filter actions.
 
 #### Datasets
-The project connects and joins four CSV files into a single federated data source:
-*   **match_details**: Contains per-player, per-match statistics (e.g., kills, deaths, assists, spartan rank, CSR, team ID).
-*   **matches**: Contains match-level metadata (e.g., map ID, playlist ID, completion date, game mode).
-*   **medals_matches_players**: Logs the specific medal awards each player earned in a match.
-*   **medals**: A reference table defining medal names, classifications, and difficulty levels.
+The workbook relates four CSV files in one data source:
+*   **match_details** (151,761 rows): per-player, per-match statistics (kills, deaths, spartan rank, team side, win flag).
+*   **matches** (24,025 rows): match-level metadata (map, playlist, completion date), October 2015 to September 2016.
+*   **medals_matches_players** (755,229 rows): how many of each medal a player earned in a match.
+*   **medals**: a reference table of medal names and classifications.
 
-#### Dashboard Design & Analytical Strategies
+#### Data Model
+Tableau relationships connect the tables at the right grain:
+*   `match_details` → `matches` on `match_id`.
+*   `match_details` → `medals_matches_players` on **both** `match_id` and `player_gamertag`, so each medal stays with the player who earned it.
+*   `medals_matches_players` → `medals` on `medal_id`.
+
+All player-level sheets use `player_gamertag` from `match_details`, so every match a player played counts, including matches where they earned no medal.
+
+#### Dashboard Design
 
 ###### Executive Dashboard
-This dashboard is designed to provide high-level, competitive performance KPIs across teams and over time.
-*   **Top 3 Winning Teams:** A ranked bar chart using a Top N filter (count = 3) sorted descending by `SUM(Did Win)`.
-*   **Team Win Over Time:** A line chart showing win percentage (`% of Total SUM(Did Win)`) per team, trended by `Month(Completion Date)` and filterable by team.
-*   **Per-Team Win Progression:** Individual cumulative win progression charts for specific teams (Teams 0, 1, and 3), utilizing table calculations for cumulative win share over time.
-*   **Matches Win per Player:** A ranked view of players by their total wins, sorted in descending order.
+*   **Top 3 Winning Sides:** wins by side, using a Top N filter (top 3 by `SUM(Did Win)`). `team_id` is the side a player was on in a match, aliased 0 = Red and 1 = Blue (2–7 are extra sides in multi-team modes). Blue won 37,458 player-matches and Red 34,722.
+*   **Win Share by Side Over Time:** each side's share of wins by month (`% of Total SUM(Did Win)` over `Month(Completion Date)`).
+*   **Red, Blue, and Side 3 Win Progression:** the same trend for individual sides.
+*   **Overall Win Trend:** total wins across all sides by month.
 
 ###### Exploratory Dashboard
-This dashboard enables self-service analysis with deep interactive action filters.
-*   **Medal Counts per Player:** A horizontal bar chart of total medal count per gamertag with a user-driven filter. Clicking a player here propagates as an action filter to downstream sheets.
-*   **Top 5 Medals Won Across Time:** A stacked area chart showing the top 5 medal types by `% of Total COUNT(medals)` trended over `Month(Completion Date)`. It uses a Top N filter (count = 5) ordered by `COUNT(medals)` descending, with medal name driving the color encoding.
-*   **Top 50 Spartan Players:** A bar chart of top players by `SUM(Spartan Rank)`, filtered to the top 50 via a quantitative range filter (`SUM(Count)` between 2000 and 43812) and sorted descending.
-*   **Interactive Action Filters:** Clicking a player gamertag in any sheet dynamically filters the medal breakdown chart, enabling seamless cross-sheet exploration.
+*   **Matches Won per Player:** total wins per player, sorted descending (EcZachly: 1,671 wins in 3,325 matches).
+*   **Count of Medals Won:** total medals earned by medal type, `SUM(Count)` (Headshot: 649,234).
+*   **Top 5 Medals Over Time:** the five most-earned medals (Top N by `SUM(Count)`) as a stacked area chart by month.
+*   **Top 50 Players by Spartan Rank:** the 50 players with the highest rank reached, `MAX(Spartan Rank)` (maximum 151).
+*   **Filter actions:** clicking a player or medal in any chart filters the other charts on the dashboard.
+
+#### Corrections Made
+The first version of the workbook produced several wrong numbers, found by checking the dashboards against the source data:
+*   **Inflated wins (about 7x):** medals were related to the other tables by `match_id` only, so each player was credited with every win in matches where they earned a medal (EcZachly showed 12,240 wins instead of 1,671). Relating on `match_id` and `player_gamertag`, and using the player field from `match_details`, fixed it.
+*   **Summed ranks:** Spartan rank is a level (maximum 151), but it was summed across matches, which measured how much someone played. The chart now uses the highest rank reached.
+*   **Sides labeled as teams:** `team_id` is the side in a match, not a team, so the charts and labels now describe red vs. blue sides.
+*   **Medal counts:** medal charts counted rows in the medal reference table instead of summing the medals earned. They now use `SUM(Count)`.
 
 #### Project Files
-The project deliverables include the Tableau Workbook file and the live published links.
-
-*   *HW_Tableau_Workbook.twb*: The core Tableau workbook file containing the federated data source connections, calculated fields, visualizations, and both dashboards.
+*   *HW Tableau Workbook.twbx*: the packaged Tableau workbook (data included), with the data source, sheets, and both dashboards.
 *   *Tableau Public Links*:
-    *   [Full Workbook (All Sheets)](https://public.tableau.com/views/HWTableauWorkbook/ExecutiveDashboard?:language=en-US&:sid=&:redirect=auth&:display_count=n&:origin=viz_share_link)
-    *   [Executive Dashboard](https://public.tableau.com/views/HWTableauWorkbook-ExecutiveDashboard/ExecutiveDashboard?:language=en-US&:sid=&:redirect=auth&:display_count=n&:origin=viz_share_link)
-    *   [Exploratory Dashboard](https://public.tableau.com/views/HWTableauWorkbook-ExploratoryDashboard/ExploratoryDashboard?:language=en-US&:sid=&:redirect=auth&:display_count=n&:origin=viz_share_link)
+    *   [Executive Dashboard](https://public.tableau.com/views/HWTableauWorkbook/ExecutiveDashboard)
+    *   [Exploratory Dashboard](https://public.tableau.com/views/HWTableauWorkbook/ExploratoryDashboard)
 
 #### How To View the Project
-The easiest way to explore the project is to click the Tableau Public links provided in the Project Files section above. These dashboards are hosted live and can be interacted with directly in your web browser without needing to install Tableau or download the datasets.
+Open the Tableau Public links above to explore the dashboards in a browser, with no install needed. To open the workbook itself, open `HW Tableau Workbook.twbx` in Tableau Desktop or the free Tableau Desktop Public Edition.
